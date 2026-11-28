@@ -6,6 +6,7 @@ import type { Lot } from '@/types';
 import type { PackagingType } from '@/types/challan';
 import { calculateChallanNet } from '@/lib/calculations';
 import { CUSTOM_DESCRIPTION_MAX } from '@/lib/challanLines';
+import { tierListRate, isRateEdited, effectiveOverhead } from '@/lib/challanRate';
 import { lineTotal } from '@/types/challan';
 import type { StoreEDYCurrentStockRow } from '@/types/store';
 import { lookupRate, lookupYarnCost, type ClientRate, type ClientYarnCost, type ClientRateTier } from '@/hooks/useClientRates';
@@ -39,6 +40,9 @@ export interface ItemData {
   // "Other item" row: description + amount only (see src/lib/challanLines.ts).
   is_custom?: boolean;
   description?: string;
+  // True once the rate was typed by hand. Form-only (never saved): while set, changing the
+  // lot or lot type no longer replaces the typed rate with the looked-up one.
+  rate_manual?: boolean;
 }
 
 /** A blank "Other item" row (tools, raw material, anything that isn't dyed yarn). */
@@ -253,7 +257,7 @@ const ChallanItemRow: React.FC<ChallanItemRowProps> = ({
       });
       return;
     }
-    const autoRate = resolveRate(denier, item.lot_type, item.rate);
+    const autoRate = item.rate_manual ? item.rate : resolveRate(denier, item.lot_type, item.rate);
     onChange(index, {
       ...item,
       lot_no: opt.lot_no,
@@ -271,7 +275,7 @@ const ChallanItemRow: React.FC<ChallanItemRowProps> = ({
       onChange(index, { ...item, lot_type: lotType });
       return;
     }
-    const autoRate = resolveRate(item.denier, lotType, item.rate);
+    const autoRate = item.rate_manual ? item.rate : resolveRate(item.denier, lotType, item.rate);
     onChange(index, {
       ...item,
       lot_type: lotType,
@@ -303,6 +307,10 @@ const ChallanItemRow: React.FC<ChallanItemRowProps> = ({
     }
     if (field === 'rate') {
       updated.amount = parseFloat((item.net_weight * val).toFixed(2));
+      updated.rate_manual = true;
+      // Tiered client: keep "rate = yarn cost + overhead" true in the saved snapshot.
+      const overhead = isTiered ? effectiveOverhead(val, item.yarn_cost) : null;
+      if (overhead !== null) updated.overhead_rate = overhead;
     }
     onChange(index, updated);
   };
@@ -319,18 +327,44 @@ const ChallanItemRow: React.FC<ChallanItemRowProps> = ({
   const handleTierSelect = (tierId: string) => {
     const tier = rateTiers.find(t => t.id === tierId);
     if (!tier) {
-      onChange(index, { ...item, rate_tier_label: null, overhead_rate: null, rate: 0, amount: 0 });
+      // Clearing the tier keeps a rate that was typed by hand.
+      onChange(index, {
+        ...item, rate_tier_label: null, overhead_rate: null,
+        ...(item.rate_manual ? {} : { rate: 0, amount: 0 }),
+      });
       return;
     }
-    const yarnCost = yarnCostForDenier ?? 0;
-    const rate = parseFloat((yarnCost + tier.overhead_rate).toFixed(2));
+    // Picking a tier on purpose replaces any typed rate with that tier's rate.
+    const rate = tierListRate(yarnCostForDenier, tier.overhead_rate);
     onChange(index, {
       ...item,
       yarn_cost: yarnCostForDenier,
       overhead_rate: tier.overhead_rate,
       rate_tier_label: tier.label,
       rate,
+      rate_manual: false,
       amount: parseFloat((item.net_weight * rate).toFixed(2)),
+    });
+  };
+
+  // The rate the system would have filled in (tier or rate table), if any -- shown next to a
+  // hand-typed rate so it's obvious it was changed, with a way back.
+  const listRate: number | null = isTiered
+    ? (rateTiers.find(t => t.label === item.rate_tier_label)
+        ? tierListRate(yarnCostForDenier, rateTiers.find(t => t.label === item.rate_tier_label)!.overhead_rate)
+        : null)
+    : (clientId && item.denier ? lookupRate(clientRates, clientId, item.denier, item.lot_type) : null);
+  const rateEdited = isRateEdited(listRate, item.rate);
+
+  const handleResetRate = () => {
+    if (listRate === null) return;
+    const tier = isTiered ? rateTiers.find(t => t.label === item.rate_tier_label) : undefined;
+    onChange(index, {
+      ...item,
+      rate: listRate,
+      rate_manual: false,
+      amount: parseFloat((item.net_weight * listRate).toFixed(2)),
+      ...(tier ? { overhead_rate: tier.overhead_rate } : {}),
     });
   };
 
@@ -415,11 +449,13 @@ const ChallanItemRow: React.FC<ChallanItemRowProps> = ({
         </td>
       )}
       <td className="p-2">
-        {isTiered ? (
-          <div className="text-sm font-medium w-24">₹{item.rate.toFixed(2)}</div>
-        ) : (
-          <DecimalInput step="0.01" value={item.rate} onValueChange={v => handleField('rate', v)}
-            className="input-industrial w-24 text-sm" placeholder="0.00" />
+        <DecimalInput step="0.01" min={0} value={item.rate} onValueChange={v => handleField('rate', v)}
+          className="input-industrial w-24 text-sm" placeholder="0.00" />
+        {rateEdited && listRate !== null && (
+          <div className="text-[11px] text-amber-600 mt-0.5 whitespace-nowrap">
+            Edited · list ₹{listRate.toFixed(2)}{' '}
+            <button type="button" onClick={handleResetRate} className="underline hover:text-amber-700">reset</button>
+          </div>
         )}
       </td>
       {hasSurcharge && (
