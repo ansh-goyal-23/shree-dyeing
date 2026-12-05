@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useChallans } from '@/hooks/useChallan';
+import { fetchAllRows } from '@/lib/fetchAllRows';
 import { format, startOfWeek } from 'date-fns';
 
 // Daily / Weekly Production Report.
@@ -39,13 +40,13 @@ export function useProductionReport() {
   const { data: challans = [], isLoading: challansLoading } = useChallans();
   const { data: items = [], isLoading: itemsLoading } = useQuery({
     queryKey: ['all_challan_items_for_production_report'],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('challan_items')
-        .select('challan_id, lot_no, lot_type, net_weight');
-      if (error) throw error;
-      return data || [];
-    },
+    queryFn: async () =>
+      fetchAllRows(() =>
+        supabase
+          .from('challan_items')
+          .select('challan_id, lot_no, lot_type, net_weight')
+          .order('id'),
+      ),
   });
 
   const result = useMemo(() => {

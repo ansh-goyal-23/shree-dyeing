@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
+import { fetchAllRows, chunk } from '@/lib/fetchAllRows';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Calendar } from '@/components/ui/calendar';
@@ -43,11 +44,19 @@ const OilConsumptionReport: React.FC = () => {
       if (ids.length === 0) return [];
 
       // 2. Fetch all items for those challans
-      const { data: items, error: iErr } = await supabase
-        .from('challan_items')
-        .select('lot_no, shade_number, color_name, num_of_units, net_weight')
-        .in('challan_id', ids);
-      if (iErr) throw iErr;
+      // (paged: a busy month can exceed the 1000-row API cap; ids chunked to keep the URL short)
+      const pages = await Promise.all(
+        chunk(ids, 100).map(idChunk =>
+          fetchAllRows(() =>
+            supabase
+              .from('challan_items')
+              .select('lot_no, shade_number, color_name, num_of_units, net_weight')
+              .in('challan_id', idChunk)
+              .order('id'),
+          ),
+        ),
+      );
+      const items = pages.flat();
 
       // 3. Group by lot_no
       const grouped = new Map<string, { cones: number; net: number; shade_number: string; color_name: string }>();
