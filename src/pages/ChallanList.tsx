@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { useChallans, useBulkMarkChallansPaid } from '@/hooks/useChallan';
+import { useChallans, useBulkMarkChallansPaid, useAllChallanItems } from '@/hooks/useChallan';
 import { useChallanReturns, useAllChallanReturnItems } from '@/hooks/useChallanReturn';
 import { returnLineTotal } from '@/types/challanReturn';
 import { paymentState, lineTotal } from '@/types/challan';
@@ -73,14 +73,7 @@ const ChallanList: React.FC = () => {
   const { isAdmin } = useRole();
   const bulkPay = useBulkMarkChallansPaid();
 
-  const { data: allItems = [] } = useQuery({
-    queryKey: ['all_challan_items'],
-    queryFn: async () => {
-      const { data, error } = await supabase.from('challan_items').select('*');
-      if (error) throw error;
-      return data || [];
-    },
-  });
+  const { data: allItems = [] } = useAllChallanItems();
 
   const { data: allReturns = [] } = useChallanReturns();
   const { data: allReturnItems = [] } = useAllChallanReturnItems();

@@ -3,6 +3,7 @@ import { supabase } from '@/integrations/supabase/client';
 import type { Challan, ChallanItem } from '@/types/challan';
 import { logBusinessEvent } from '@/lib/activityCenter';
 import { logActivity } from '@/lib/activityLog';
+import { fetchAllRows } from '@/lib/fetchAllRows';
 
 // -------------------------------------------------------------------
 // Store integration: dispatching a challan must reduce store stock
@@ -246,13 +247,24 @@ export function useChallans() {
   return useQuery({
     queryKey: ['challans'],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('challans')
-        .select('*, clients(client_name)')
-        .order('created_at', { ascending: false });
-      if (error) throw error;
-      return (data || []).map(mapChallan);
+      const data = await fetchAllRows(() =>
+        supabase
+          .from('challans')
+          .select('*, clients(client_name)')
+          .order('created_at', { ascending: false })
+          .order('id'),
+      );
+      return data.map(mapChallan);
     },
+  });
+}
+
+/** Every challan line. Shared by the challan list and the admin dashboard. */
+export function useAllChallanItems() {
+  return useQuery({
+    queryKey: ['all_challan_items'],
+    queryFn: async () =>
+      fetchAllRows(() => supabase.from('challan_items').select('*').order('id')),
   });
 }
 
