@@ -6,7 +6,7 @@ import {
   Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
 import { supabase } from '@/integrations/supabase/client';
-import { useChallans } from '@/hooks/useChallan';
+import { useChallans, useAllChallanItems } from '@/hooks/useChallan';
 import { useChallanReturns, useAllChallanReturnItems } from '@/hooks/useChallanReturn';
 import { useYarnCostMaster, useSaveYarnCost, useDeleteYarnCost } from '@/hooks/useYarnCostMaster';
 import { computeMonthly, sumMonths, normDenier, type MonthRow } from '@/lib/adminFinance';
@@ -62,14 +62,7 @@ const ChartTooltip: React.FC<any> = ({ active, payload }) => {
 
 const AdminDashboard: React.FC = () => {
   const { data: challans = [], isLoading: l1 } = useChallans();
-  const { data: items = [], isLoading: l2 } = useQuery({
-    queryKey: ['all_challan_items'],
-    queryFn: async () => {
-      const { data, error } = await supabase.from('challan_items').select('*');
-      if (error) throw error;
-      return data || [];
-    },
-  });
+  const { data: items = [], isLoading: l2 } = useAllChallanItems();
   const { data: returns = [] } = useChallanReturns();
   const { data: returnItems = [] } = useAllChallanReturnItems();
   const { data: costRows = [], isLoading: l3, error: costErr } = useYarnCostMaster();
