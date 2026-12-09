@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useChallans, useBulkMarkChallansPaid, useAllChallanItems } from '@/hooks/useChallan';
+import { usePersistedState } from '@/hooks/usePersistedState';
 import { useChallanReturns, useAllChallanReturnItems } from '@/hooks/useChallanReturn';
 import { returnLineTotal } from '@/types/challanReturn';
 import { paymentState, lineTotal } from '@/types/challan';
@@ -55,14 +56,16 @@ const SortHeader: React.FC<{
 
 const ChallanList: React.FC = () => {
   const { data: challans = [], isLoading } = useChallans();
-  const [search, setSearch] = useState('');
-  const [clientFilter, setClientFilter] = useState('');
-  const [dateFrom, setDateFrom] = useState<Date | undefined>();
-  const [dateTo, setDateTo] = useState<Date | undefined>();
-  const [showFilters, setShowFilters] = useState(false);
-  const [sortField, setSortField] = useState<SortField>('challan');
-  const [sortDir, setSortDir] = useState<SortDir>('desc');
-  const [paymentFilter, setPaymentFilter] = useState<'' | PaymentState>('');
+  // Filters/sort are remembered for this tab so they survive opening a challan
+  // and coming back (the list unmounts on navigation).
+  const [search, setSearch] = usePersistedState('challanList:search', '');
+  const [clientFilter, setClientFilter] = usePersistedState('challanList:client', '');
+  const [dateFrom, setDateFrom] = usePersistedState<Date | undefined>('challanList:from', undefined);
+  const [dateTo, setDateTo] = usePersistedState<Date | undefined>('challanList:to', undefined);
+  const [showFilters, setShowFilters] = usePersistedState('challanList:showFilters', false);
+  const [sortField, setSortField] = usePersistedState<SortField>('challanList:sortField', 'challan');
+  const [sortDir, setSortDir] = usePersistedState<SortDir>('challanList:sortDir', 'desc');
+  const [paymentFilter, setPaymentFilter] = usePersistedState<'' | PaymentState>('challanList:payment', '');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   // "Create Bill" selection -- separate from the bulk-pay selection above so
   // the two features never interfere. Any role can build a sample bill.
